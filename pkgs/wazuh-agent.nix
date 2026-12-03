@@ -170,6 +170,10 @@ in
       substituteInPlace src/external/libbpf-bootstrap/CMakeLists.txt \
         --replace-fail "/usr/bin/clang" "${clang}/bin/clang"
 
+      # C23 strchr preserves the const qualifier of its input.
+      substituteInPlace src/external/libbpf-bootstrap/bpftool/libbpf/src/libbpf.c \
+        --replace-fail 'char *next_path;' 'const char *next_path;'
+
       cat << EOF > "etc/preloaded-vars.conf"
       USER_LANGUAGE="en"
       USER_NO_STOP="y"
