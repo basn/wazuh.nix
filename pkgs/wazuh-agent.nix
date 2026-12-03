@@ -30,22 +30,20 @@
   ps,
   breakpointHook,
   ...
-}: let
+}:
+let
   inherit (lib) getExe;
   version = "4.14.5";
   dependencyVersion = "51";
 
   external-dependencies = (
-    lib.mapAttrsToList (
-      _: dep:
-        {
-          inherit (dep) name;
-          src = fetchurl {
-            url = "https://packages.wazuh.com/deps/${dependencyVersion}/libraries/sources/${dep.name}.tar.gz";
-            hash = dep.hash;
-          };
-        }
-    ) (import ./dependencies/external-dependencies.nix)
+    lib.mapAttrsToList (_: dep: {
+      inherit (dep) name;
+      src = fetchurl {
+        url = "https://packages.wazuh.com/deps/${dependencyVersion}/libraries/sources/${dep.name}.tar.gz";
+        hash = dep.hash;
+      };
+    }) (import ./dependencies/external-dependencies.nix)
   );
 
   wazuh-http-request = fetchFromGitHub {
@@ -68,158 +66,155 @@
     };
   };
 in
-  stdenv.mkDerivation {
-    pname = "wazuh-agent";
-    inherit version;
+stdenv.mkDerivation {
+  pname = "wazuh-agent";
+  inherit version;
 
-    src = fetchFromGitHub {
-      owner = "wazuh";
-      repo = "wazuh";
-      tag = "v${version}";
-      hash = "sha256-Vtld3DCp3OEFcevydZC6gZkL2ngbPsasBiyzBc5VRDY=";
-    };
+  src = fetchFromGitHub {
+    owner = "wazuh";
+    repo = "wazuh";
+    tag = "v${version}";
+    hash = "sha256-Vtld3DCp3OEFcevydZC6gZkL2ngbPsasBiyzBc5VRDY=";
+  };
 
-    dontConfigure = true;
-    #dontFixup = true;
+  dontConfigure = true;
+  #dontFixup = true;
 
-    hardeningDisable = [
-      "zerocallusedregs"
-    ];
+  hardeningDisable = [
+    "zerocallusedregs"
+  ];
 
-    NIX_CFLAGS_COMPILE = "-Wno-error=incompatible-pointer-types";
+  NIX_CFLAGS_COMPILE = "-Wno-error=incompatible-pointer-types";
 
-    nativeBuildInputs = [
-      autoconf
-      automake
-      clang
-      cmake
-      curl
-      perl
-      ps
-      pkg-config
-      policycoreutils
-      python312
-      zlib
-      #breakpointHook
-    ];
+  nativeBuildInputs = [
+    autoconf
+    automake
+    clang
+    cmake
+    curl
+    perl
+    ps
+    pkg-config
+    policycoreutils
+    python312
+    zlib
+    #breakpointHook
+  ];
 
-    buildInputs = [
-      expat
-      elfutils
-      libbfd
-      libbpf
-      libcap
-      libelf
-      libtool
-      llvm
-      openssl
-    ];
+  buildInputs = [
+    expat
+    elfutils
+    libbfd
+    libbpf
+    libcap
+    libelf
+    libtool
+    llvm
+    openssl
+  ];
 
-    makeFlags = [
-      "-C src"
-      "TARGET=agent"
-      "INSTALLDIR=$out"
-    ];
+  makeFlags = [
+    "-C src"
+    "TARGET=agent"
+    "INSTALLDIR=$out"
+  ];
 
-    patches = [
-      ./01-makefile-patch.patch
-      ./02-libbpf-bootstrap.patch
-    ];
+  patches = [
+    ./01-makefile-patch.patch
+    ./02-libbpf-bootstrap.patch
+  ];
 
-    postUnpack = ''
-      pushd $sourceRoot
+  postUnpack = ''
+    pushd $sourceRoot
 
-      mkdir -p src/external
-      ${lib.strings.concatMapStringsSep "\n" (
-          dep: ''
-            tar -xzf ${dep.src} -C src/external
-            touch src/external/${dep.name}.tar.gz
-          ''
-        )
-        external-dependencies}
+    mkdir -p src/external
+    ${lib.strings.concatMapStringsSep "\n" (dep: ''
+      tar -xzf ${dep.src} -C src/external
+      touch src/external/${dep.name}.tar.gz
+    '') external-dependencies}
 
-      echo 'grabbing libbpf-bootstrap...'
-      mkdir -p src/external/libbpf-bootstrap/src
-      cp -r --preserve=timestamps --reflink=auto -- ${libbpf_bootstrap_deps.bootstrap}/* src/external/libbpf-bootstrap
+    echo 'grabbing libbpf-bootstrap...'
+    mkdir -p src/external/libbpf-bootstrap/src
+    cp -r --preserve=timestamps --reflink=auto -- ${libbpf_bootstrap_deps.bootstrap}/* src/external/libbpf-bootstrap
 
-      echo 'grabbing modern_bpf_c...'
-      cp ${libbpf_bootstrap_deps.modern_bpf_c} src/external/libbpf-bootstrap/src/modern.bpf.c
+    echo 'grabbing modern_bpf_c...'
+    cp ${libbpf_bootstrap_deps.modern_bpf_c} src/external/libbpf-bootstrap/src/modern.bpf.c
 
-      echo 'grabbing wazuh-http-request...'
-      mkdir -p src/shared_modules/http-request
-      cp -r --preserve=timestamps --reflink=auto -- ${wazuh-http-request}/* src/shared_modules/http-request
+    echo 'grabbing wazuh-http-request...'
+    mkdir -p src/shared_modules/http-request
+    cp -r --preserve=timestamps --reflink=auto -- ${wazuh-http-request}/* src/shared_modules/http-request
 
-      #chmod +x src/analysisd/compiled_rules/register_rule.sh
-      popd
-    '';
+    #chmod +x src/analysisd/compiled_rules/register_rule.sh
+    popd
+  '';
 
-    prePatch = ''
-      substituteInPlace src/init/wazuh-server.sh \
-        --replace-fail "cd ''${LOCAL}" ""
+  prePatch = ''
+    substituteInPlace src/init/wazuh-server.sh \
+      --replace-fail "cd ''${LOCAL}" ""
 
-      substituteInPlace src/external/audit-userspace/autogen.sh \
-        --replace-fail "cp INSTALL.tmp INSTALL" ""
+    substituteInPlace src/external/audit-userspace/autogen.sh \
+      --replace-fail "cp INSTALL.tmp INSTALL" ""
 
-      #substituteInPlace src/external/openssl/config \
-      #  --replace-fail "/usr/bin/env" "env"
+    #substituteInPlace src/external/openssl/config \
+    #  --replace-fail "/usr/bin/env" "env"
 
-      substituteInPlace src/init/inst-functions.sh \
-        --replace-fail "WAZUH_GROUP='wazuh'" "WAZUH_GROUP='nixbld'" \
-        --replace-fail "WAZUH_USER='wazuh'" "WAZUH_USER='nixbld'"
+    substituteInPlace src/init/inst-functions.sh \
+      --replace-fail "WAZUH_GROUP='wazuh'" "WAZUH_GROUP='nixbld'" \
+      --replace-fail "WAZUH_USER='wazuh'" "WAZUH_USER='nixbld'"
 
-      substituteInPlace src/external/libbpf-bootstrap/CMakeLists.txt \
-        --replace-fail "/usr/bin/clang" "${clang}/bin/clang"
+    substituteInPlace src/external/libbpf-bootstrap/CMakeLists.txt \
+      --replace-fail "/usr/bin/clang" "${clang}/bin/clang"
 
-      # C23 strchr preserves the const qualifier of its input.
-      substituteInPlace src/external/libbpf-bootstrap/bpftool/libbpf/src/libbpf.c \
-        --replace-fail 'char *next_path;' 'const char *next_path;'
+    # C23 strchr preserves the const qualifier of its input.
+    substituteInPlace src/external/libbpf-bootstrap/bpftool/libbpf/src/libbpf.c \
+      --replace-fail 'char *next_path;' 'const char *next_path;'
 
-      cat << EOF > "etc/preloaded-vars.conf"
-      USER_LANGUAGE="en"
-      USER_NO_STOP="y"
-      USER_INSTALL_TYPE="agent"
-      USER_DIR="$out"
-      USER_DELETE_DIR="n"
-      USER_ENABLE_ACTIVE_RESPONSE="y"
-      USER_ENABLE_SYSCHECK="n"
-      USER_ENABLE_ROOTCHECK="y"
-      USER_AGENT_SERVER_IP=127.0.0.1
-      USER_CA_STORE="n"
-      EOF
-    '';
+    cat << EOF > "etc/preloaded-vars.conf"
+    USER_LANGUAGE="en"
+    USER_NO_STOP="y"
+    USER_INSTALL_TYPE="agent"
+    USER_DIR="$out"
+    USER_DELETE_DIR="n"
+    USER_ENABLE_ACTIVE_RESPONSE="y"
+    USER_ENABLE_SYSCHECK="n"
+    USER_ENABLE_ROOTCHECK="y"
+    USER_AGENT_SERVER_IP=127.0.0.1
+    USER_CA_STORE="n"
+    EOF
+  '';
 
-    preBuild = ''
-      make -C src TARGET=agent settings
-      make -C src TARGET=agent INSTALLDIR=$out deps
-    '';
+  preBuild = ''
+    make -C src TARGET=agent settings
+    make -C src TARGET=agent INSTALLDIR=$out deps
+  '';
 
-    installPhase = ''
-      mkdir -p $out/{bin,etc/shared,queue,var,wodles,logs,lib,tmp,agentless,active-response}
+  installPhase = ''
+    mkdir -p $out/{bin,etc/shared,queue,var,wodles,logs,lib,tmp,agentless,active-response}
 
-      substituteInPlace install.sh \
-        --replace-warn 'if [ ! "X$ME" = "Xroot" ]; then' 'if false; then'
-      chmod u+x install.sh
+    substituteInPlace install.sh \
+      --replace-warn 'if [ ! "X$ME" = "Xroot" ]; then' 'if false; then'
+    chmod u+x install.sh
 
-      INSTALLDIR=$out USER_DIR=$out ./install.sh binary-install
+    INSTALLDIR=$out USER_DIR=$out ./install.sh binary-install
 
-      substituteInPlace $out/bin/wazuh-control \
-        --replace-fail "cd ''${LOCAL}" "#"
+    substituteInPlace $out/bin/wazuh-control \
+      --replace-fail "cd ''${LOCAL}" "#"
 
-      chmod u+x $out/bin/* $out/active-response/bin/*
-    '';
+    chmod u+x $out/bin/* $out/active-response/bin/*
+  '';
 
-    fixupPhase = ''
-      ${getExe removeReferencesTo} \
-        -t ${libgcc.out} \
-        $out/lib/*
+  fixupPhase = ''
+    ${getExe removeReferencesTo} \
+      -t ${libgcc.out} \
+      $out/lib/*
 
-      ${getExe patchelf} --add-rpath ${systemd}/lib $out/bin/wazuh-logcollector
-      rm -rf $out/src
-    '';
+    ${getExe patchelf} --add-rpath ${systemd}/lib $out/bin/wazuh-logcollector
+    rm -rf $out/src
+  '';
 
-    meta = {
-      description = "Wazuh agent for NixOS";
-      homepage = "https://wazuh.com";
-      license = [lib.licenses.gpl2Only];
-    };
-  }
+  meta = {
+    description = "Wazuh agent for NixOS";
+    homepage = "https://wazuh.com";
+    license = [ lib.licenses.gpl2Only ];
+  };
+}
